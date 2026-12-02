@@ -26,6 +26,7 @@ INSURANCE_CHOICES = [
     ("Cash", "Cash"),
     ("AAR", "AAR"),
     ("APA", "APA"),
+    ("Britam", "Britam"),
     ("CIC", "CIC"),
     ("GA", "GA"),
     ("Medicard", "Medicard"),
@@ -58,21 +59,6 @@ class UserEditForm(FlaskForm):
     confirm = PasswordField("Confirm New Password", validators=[EqualTo("password")])
     submit = SubmitField("Save User")
 
-
-
-
-INSURANCE_CHOICES = [
-    ("Cash", "Cash"),
-    ("AAR", "AAR"),
-    ("APA", "APA"),
-    ("CIC", "CIC"),
-    ("GA", "GA"),
-    ("Medicard", "Medicard"),
-    ("Prudential", "Prudential"),
-    ("Sanlam", "Sanlam"),
-    ("ICEA", "ICEA"),
-    ("Case", "Case"),
-]
 
 class PatientForm(FlaskForm):
     first_name = StringField("First Name", validators=[DataRequired(), Length(max=80)])
