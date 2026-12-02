@@ -16,6 +16,7 @@ DEFAULT_PAYERS = [
     {"name": "Cash", "payer_type": "cash"},
     {"name": "AAR", "payer_type": "insurance"},
     {"name": "APA", "payer_type": "insurance"},
+    {"name": "Britam", "payer_type": "insurance"},
     {"name": "CIC", "payer_type": "insurance"},
     {"name": "GA", "payer_type": "insurance"},
     {"name": "ICEA", "payer_type": "insurance"},
@@ -126,6 +127,7 @@ def normalize_payer_name(name: str) -> str:
     mapping = {
         "aar": "AAR",
         "apa": "APA",
+        "britam": "Britam",
         "cic": "CIC",
         "ga": "GA",
         "icea": "ICEA",
@@ -186,23 +188,6 @@ def upload_price_form():
             .format(", ".join(missing)),
             "warning",
         )
-
-    # ---- Seed the required payers (idempotent) ----
-    DEFAULT_PAYERS = [
-        {"name": "Cash", "payer_type": "cash"},
-        {"name": "AAR", "payer_type": "insurance"},
-        {"name": "APA", "payer_type": "insurance"},
-        {"name": "CIC", "payer_type": "insurance"},
-        {"name": "GA", "payer_type": "insurance"},
-        {"name": "ICEA", "payer_type": "insurance"},
-        {"name": "Prudential", "payer_type": "insurance"},
-        {"name": "Sanlam", "payer_type": "insurance"},
-        {"name": "Medicard", "payer_type": "insurance"},
-        {"name": "Case", "payer_type": "insurance"},
-    ]
-    for p in DEFAULT_PAYERS:
-        _get_or_create(Payer, name=p["name"], defaults={"payer_type": p["payer_type"]})
-    db.session.flush()
 
     # Build dropdown data
     payers = (
