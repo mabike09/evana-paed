@@ -130,7 +130,7 @@ def dashboard():
     end_date = (request.args.get("end_date") or "").strip()
     insurer_filter = (request.args.get("insurer") or "").strip()
 
-    insurer_choices = [
+    insurer_choices = {
         row[0]
         for row in db.session.query(InsuranceClaim.insurer_name)
         .filter(
@@ -139,9 +139,9 @@ def dashboard():
             func.lower(InsuranceClaim.insurer_name) != "cash",
         )
         .distinct()
-        .order_by(InsuranceClaim.insurer_name.asc())
         .all()
-    ]
+    }
+    insurer_choices.add("Britam")
 
     q = InsuranceClaim.query.options(joinedload(InsuranceClaim.invoice), joinedload(InsuranceClaim.patient)).join(Invoice)
     counts_q = InsuranceClaim.query.join(Invoice)
@@ -178,7 +178,7 @@ def dashboard():
         counts=counts,
         totals=totals,
         filters=filters,
-        insurer_choices=insurer_choices,
+        insurer_choices=sorted(insurer_choices, key=lambda name: (name.casefold(), name)),
     )
 
 
