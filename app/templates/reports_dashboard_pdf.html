@@ -5,7 +5,7 @@
   <title>Reports {{ start_date }} to {{ end_date }}</title>
   <style>
     body { font-family: Arial, sans-serif; font-size: 12px; }
-    h2, h3, h4 { margin: 8px 0; }
+    h2, h3, h4, h5 { margin: 8px 0; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
     th, td { border: 1px solid #bbb; padding: 4px; text-align: left; }
   </style>
@@ -29,47 +29,7 @@
     <tr><th>Visits measured</th><td>{{ queue_report.visits_measured }}</td></tr>
   </table>
 
-  <h3>B) Revenue & Collections reports</h3>
-  <h4>1) Daily collections report</h4>
-  <table>
-    <tr><th>Total collected today (cash)</th><td>{{ collections.collected_cash }}</td></tr>
-    <tr><th>Total collected today (mobile money)</th><td>{{ collections.collected_mobile }}</td></tr>
-    <tr><th><strong>Total collected today (total)</strong></th><td><strong>{{ collections.collected_total }}</strong></td></tr>
-    <tr><th>Total sales today (cash)</th><td>{{ collections.sales_cash }}</td></tr>
-    <tr><th>Total sales today (mobile money)</th><td>{{ collections.sales_mobile }}</td></tr>
-    <tr><th>Total sales today (insurance)</th><td>{{ collections.sales_insurance }}</td></tr>
-    <tr><th><strong>Total sales today (total)</strong></th><td><strong>{{ collections.sales_total }}</strong></td></tr>
-  </table>
-
-  <h4>2) Insurance sales per insurance company</h4>
-  <table>
-    <tr><th>Insurance company</th><th>Sales</th></tr>
-    {% for insurer_name, amount in insurance_company_rows %}
-    <tr><td>{{ insurer_name }}</td><td>{{ amount }}</td></tr>
-    {% else %}
-    <tr><td colspan="2">No insurance sales in selected range.</td></tr>
-    {% endfor %}
-  </table>
-
-  <h3>C) Pharmacy & Inventory reports</h3>
-  <h4>1) Stock levels & reorder report</h4>
-  <h4>Low stock</h4>
-  <table>
-    <tr><th>Item</th><th>Current qty</th><th>Min level</th></tr>
-    {% for item in low_stock %}
-    <tr><td>{{ item.name }}</td><td>{{ item.current_qty }}</td><td>{{ item.min_level }}</td></tr>
-    {% else %}
-    <tr><td colspan="3">No low-stock items.</td></tr>
-    {% endfor %}
-  </table>
-  <h4>Out of stock</h4>
-  <table>
-    <tr><th>Item</th><th>Current qty</th><th>Min level</th></tr>
-    {% for item in out_of_stock %}
-    <tr><td>{{ item.name }}</td><td>{{ item.current_qty }}</td><td>{{ item.min_level }}</td></tr>
-    {% else %}
-    <tr><td colspan="3">No out-of-stock items.</td></tr>
-    {% endfor %}
-  </table>
+  <h3>B) Revenue &amp; Collections reports</h3>
+  {% include "reports_revenue_tables.html" %}
 </body>
 </html>
