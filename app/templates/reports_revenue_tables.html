@@ -1,0 +1,97 @@
+{% macro report_card(title) %}
+<div class="col">
+  <div class="card h-100">
+    <h5 class="card-header fs-6">{{ title }}</h5>
+    <div class="table-responsive">
+      {{ caller() }}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro daily_table(include_insurance=false) %}
+<table class="table table-sm table-striped mb-0">
+  <thead>
+    <tr>
+      <th scope="col">Date</th>
+      {% for method in collection_methods %}
+      <th scope="col" class="text-end text-nowrap">{{ method }}</th>
+      {% endfor %}
+      {% if include_insurance %}
+      <th scope="col" class="text-end text-nowrap">Insurance sales</th>
+      {% endif %}
+      <th scope="col" class="text-end">Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in daily_rows %}
+    <tr>
+      <th scope="row" class="text-nowrap">{{ row.date }}</th>
+      {% for amount in row.amounts %}
+      <td class="text-end">{{ amount }}</td>
+      {% endfor %}
+      {% if include_insurance %}
+      <td class="text-end">{{ row.insurance_sales }}</td>
+      {% endif %}
+      <td class="text-end"><strong>{{ row.combined if include_insurance else row.collected }}</strong></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ 7 if include_insurance else 6 }}" class="text-muted">No activity in the selected range.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+<div class="row row-cols-1 row-cols-lg-2 g-3">
+  {% call report_card("Daily collections report") %}
+    {{ daily_table() }}
+  {% endcall %}
+
+  {% call report_card("Daily collections & insurance report") %}
+    {{ daily_table(true) }}
+  {% endcall %}
+
+  {% call report_card("Insurance sales by company") %}
+    <table class="table table-sm table-striped mb-0">
+      <thead>
+        <tr>
+          <th scope="col">Insurance company</th>
+          <th scope="col" class="text-end">Invoices</th>
+          <th scope="col" class="text-end">Insurance sales</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for company, count, amount in insurance_company_rows %}
+        <tr><th scope="row">{{ company }}</th><td class="text-end">{{ count }}</td><td class="text-end">{{ amount }}</td></tr>
+        {% else %}
+        <tr><td colspan="3" class="text-muted">No insurance sales in the selected range.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endcall %}
+
+  {% call report_card("Outstanding cash client balances report") %}
+    <table class="table table-sm table-striped mb-0">
+      <thead>
+        <tr>
+          <th scope="col">Patient</th>
+          <th scope="col">Invoice</th>
+          <th scope="col" class="text-end">Balance</th>
+          <th scope="col" class="text-end text-nowrap" title="Days since issue at the selected end date">Overdue days</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for patient, number, balance, overdue_days in outstanding_rows %}
+        <tr>
+          <th scope="row">{{ patient }}</th>
+          <td class="text-nowrap">{{ number or "—" }}</td>
+          <td class="text-end">{{ balance }}</td>
+          <td class="text-end">{{ overdue_days }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-muted">No outstanding cash balances as of the selected end date.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endcall %}
+</div>

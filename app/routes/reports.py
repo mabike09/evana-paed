@@ -7,8 +7,12 @@ import re
 
 from flask import Blueprint, Response, render_template, request
 from flask_login import login_required
+from sqlalchemy import func
+from sqlalchemy.orm import joinedload
+
+from ..extensions import db
 from ..permissions import roles_required
-from ..models import BillingQueue, DispenseTxn, Invoice, InvoiceLine, Item, Patient, Payment, Visit
+from ..models import BillingQueue, DispenseTxn, Invoice, InvoiceLine, Patient, Payment, Visit
 from ..timezone import eat_now, eat_today
 
 bp = Blueprint("reports", __name__)
@@ -79,6 +83,79 @@ def _extract_pharmacy_clear_ts(description):
         return datetime.fromisoformat(raw_ts)
     except ValueError:
         return None
+
+
+COLLECTION_METHODS = ("Cash", "Mobile Money", "Card", "Bank")
+
+
+def _revenue_reports(start_date, end_date):
+    start, end = str(start_date), str(end_date)
+    method = func.lower(func.trim(Payment.method))
+    method_names = {name.lower(): name for name in COLLECTION_METHODS}
+    payments = (
+        db.session.query(Payment.payment_date, method, func.sum(Payment.amount))
+        .filter(Payment.payment_date.between(start, end), method.in_(method_names))
+        .group_by(Payment.payment_date, method)
+    )
+    amounts_by_day = defaultdict(dict)
+    for day, payment_method, amount in payments:
+        amounts_by_day[day][method_names[payment_method]] = _as_money(amount)
+
+    invoices = (
+        Invoice.query.filter(Invoice.payer_type == "Insurance", Invoice.issue_date.between(start, end))
+        .options(joinedload(Invoice.patient), joinedload(Invoice.insurance_claim))
+    )
+    insurance_by_day = defaultdict(Decimal)
+    company_sales = defaultdict(Decimal)
+    company_counts = defaultdict(int)
+    for invoice in invoices:
+        provider = invoice.patient.insurance_provider if invoice.patient else None
+        claim_insurer = invoice.insurance_claim.insurer_name if invoice.insurance_claim else None
+        company = (claim_insurer or provider or "").strip() or "Unspecified"
+        amount = _as_money(invoice.amount)
+        insurance_by_day[invoice.issue_date] += amount
+        company_sales[company] += amount
+        company_counts[company] += 1
+
+    daily_rows = []
+    for day in sorted(amounts_by_day.keys() | insurance_by_day.keys()):
+        amounts = [_as_money(amounts_by_day[day].get(name)) for name in COLLECTION_METHODS]
+        collected = sum(amounts)
+        insurance_sales = _as_money(insurance_by_day.get(day))
+        daily_rows.append({
+            "date": day,
+            "amounts": amounts,
+            "collected": collected,
+            "insurance_sales": insurance_sales,
+            "combined": collected + insurance_sales,
+        })
+
+    # The balance is a snapshot at the end of the range, including older unpaid invoices.
+    balance = Invoice.amount - func.coalesce(func.sum(Payment.amount), 0)
+    outstanding = (
+        db.session.query(Invoice.issue_date, Invoice.number, Patient.first_name, Patient.last_name, balance)
+        .join(Patient, Patient.id == Invoice.patient_id)
+        .outerjoin(Payment, (Payment.invoice_id == Invoice.id) & (Payment.payment_date <= end))
+        .filter(Invoice.payer_type == "Cash", Invoice.issue_date <= end)
+        .group_by(Invoice.id, Invoice.issue_date, Invoice.number, Invoice.amount, Patient.first_name, Patient.last_name)
+        .having(balance > 0)
+        .order_by(Invoice.issue_date, Invoice.id)
+    )
+    outstanding_rows = []
+    for issue_date, number, first_name, last_name, amount in outstanding:
+        # Cash invoices have no due date. Age is measured from the issue date.
+        issued = _parse_date_param(issue_date, end_date)
+        outstanding_rows.append((f"{first_name} {last_name}", number, _as_money(amount), (end_date - issued).days))
+
+    return {
+        "collection_methods": COLLECTION_METHODS,
+        "daily_rows": daily_rows,
+        "insurance_company_rows": [
+            (company, company_counts[company], company_sales[company])
+            for company in sorted(company_sales, key=str.casefold)
+        ],
+        "outstanding_rows": outstanding_rows,
+    }
 
 
 @bp.route("/reports")
@@ -186,37 +263,6 @@ def reports_dashboard():
 
     avg_turnaround_mins = round(sum(turnaround_minutes) / len(turnaround_minutes), 1) if turnaround_minutes else 0
 
-    # Revenue & collections report
-    payments_in_range = Payment.query.filter(Payment.payment_date >= str(start_date), Payment.payment_date <= str(end_date)).all()
-    invoices_in_range = Invoice.query.filter(Invoice.issue_date >= str(start_date), Invoice.issue_date <= str(end_date)).all()
-
-    total_collected_cash = _as_money(sum(_as_money(p.amount) for p in payments_in_range if (p.method or "").lower() == "cash"))
-    total_collected_mobile = _as_money(sum(_as_money(p.amount) for p in payments_in_range if "mobile" in (p.method or "").lower()))
-    total_collected = _as_money(total_collected_cash + total_collected_mobile)
-
-    gross_cash_sales = _as_money(sum(_as_money(inv.amount) for inv in invoices_in_range if (inv.payer_type or "") == "Cash"))
-    total_sales_insurance = _as_money(sum(_as_money(inv.amount) for inv in invoices_in_range if (inv.payer_type or "") == "Insurance"))
-
-    # Mobile money sales are reported separately; avoid double-counting them inside cash sales.
-    total_sales_mobile = total_collected_mobile
-    total_sales_cash = _as_money(max(Decimal("0.00"), gross_cash_sales - total_sales_mobile))
-    total_sales = _as_money(total_sales_cash + total_sales_mobile + total_sales_insurance)
-
-    insurance_company_totals = defaultdict(Decimal)
-    for inv in invoices_in_range:
-        if (inv.payer_type or "") != "Insurance":
-            continue
-        patient = Patient.query.get(inv.patient_id) if inv.patient_id else None
-        insurer_name = (patient.insurance_provider.strip() if patient and patient.insurance_provider else "Unspecified")
-        insurance_company_totals[insurer_name] += _as_money(inv.amount)
-
-    insurance_company_rows = sorted(insurance_company_totals.items(), key=lambda row: row[0].lower())
-
-    # Pharmacy / inventory report
-    items = Item.query.order_by(Item.name.asc()).all()
-    low_stock = [item for item in items if item.current_qty > 0 and item.current_qty <= item.min_level]
-    out_of_stock = [item for item in items if item.current_qty <= 0]
-
     context = {
         "start_date": start_date,
         "end_date": end_date,
@@ -231,18 +277,7 @@ def reports_dashboard():
             "average_turnaround_minutes": avg_turnaround_mins,
             "visits_measured": len(turnaround_minutes),
         },
-        "collections": {
-            "collected_cash": total_collected_cash,
-            "collected_mobile": total_collected_mobile,
-            "collected_total": total_collected,
-            "sales_cash": total_sales_cash,
-            "sales_mobile": total_sales_mobile,
-            "sales_insurance": total_sales_insurance,
-            "sales_total": total_sales,
-        },
-        "insurance_company_rows": insurance_company_rows,
-        "low_stock": low_stock,
-        "out_of_stock": out_of_stock,
+        **_revenue_reports(start_date, end_date),
     }
 
     if request.args.get("export") == "pdf":
